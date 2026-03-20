@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>安平不老松 - 衛教素材領取</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f4f6f8; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .form-card { background: white; width: 100%; max-width: 400px; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h2 { color: #2c3e50; text-align: center; margin-bottom: 5px; }
+        p.subtitle { color: #7f8c8d; text-align: center; font-size: 14px; margin-bottom: 25px; }
+        label { font-weight: bold; color: #34495e; font-size: 14px; margin-bottom: 8px; display: block; }
+        input { width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 16px; }
+        input:read-only { background-color: #f9f9f9; color: #7f8c8d; }
+        button { width: 100%; padding: 14px; background-color: #4CAF50; color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button:disabled { background-color: #95a5a6; cursor: not-allowed; }
+        #loading { text-align: center; color: #4CAF50; font-weight: bold; margin-top: 50px; line-height: 1.8; }
+    </style>
+</head>
+<body>
+    <div id="loading">系統連線中，請稍候...</div>
+
+    <div class="form-card" id="form-container" style="display: none;">
+        <h2>安平不老松 72號</h2>
+        <p class="subtitle">專屬衛教素材領取</p>
+        <form id="liff-form">
+            <label>您的姓名（已自動帶入）</label>
+            <input type="text" id="userName" readonly>
+            <label>請輸入接收信箱 Email</label>
+            <input type="email" id="userEmail" placeholder="例如：test@gmail.com" required>
+            <button type="submit" id="submitBtn">確認領取</button>
+        </form>
+    </div>
+
+    <script>
+        const POST_WEBHOOK_URL = "https://n8n.tainanboxing.com/webhook/submit-form";
+        const MY_LIFF_ID = "2009547976-jSYBItXl";
+        window.userId = "";
+        window.materialId = "";
+
+        async function initializeLiff() {
+            try {
+                await liff.init({ liffId: MY_LIFF_ID });
+                if (liff.isLoggedIn()) {
+                    const profile = await liff.getProfile();
+                    window.userId = profile.userId;
+                    document.getElementById("userName").value = profile.displayName;
+
+                    let queryStr = liff.state || window.location.search || '';
+                    if (queryStr && !queryStr.startsWith('?')) queryStr = '?' + queryStr;
+                    window.materialId = new URLSearchParams(queryStr).get("materialId") || "";
+
+                    if (!window.materialId) {
+                        document.getElementById("loading").innerHTML = "⚠️ 缺少素材標記<br>請從 LINE 重新點選按鈕";
+                        document.getElementById("loading").style.color = "orange";
+                        return;
+                    }
+
+                    document.getElementById("loading").style.display = "none";
+                    document.getElementById("form-container").style.display = "block";
+                } else {
+                    liff.login();
+                }
+            } catch (err) {
+                document.getElementById("loading").innerHTML = "⚠️ 啟動失敗<br>原因：" + err.message;
+                document.getElementById("loading").style.color = "red";
+            }
+        }
+
+        document.getElementById("liff-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("submitBtn");
+            btn.innerText = "資料傳送中...";
+            btn.disabled = true;
+            try {
+                const res = await fetch(POST_WEBHOOK_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: document.getElementById("userName").value,
+                        email: document.getElementById("userEmail").value,
+                        userId: window.userId,
+                        materialId: window.materialId
+                    })
+                });
+                if (!res.ok) throw new Error("伺服器回應：" + res.status);
+                btn.innerText = "✅ 領取成功！";
+                btn.style.backgroundColor = "#27ae60";
+                setTimeout(() => liff.closeWindow(), 800);
+            } catch (error) {
+                alert("發送失敗：" + error.message);
+                btn.innerText = "確認領取";
+                btn.disabled = false;
+            }
+        });
+    </script>
+
+    <script
+        charset="utf-8"
+        src="https://static.line-scdn.net/liff/edge/2/sdk.js"
+        onload="initializeLiff()"
+        onerror="document.getElementById('loading').innerHTML='⚠️ SDK 載入失敗'">
+    </script>
+</body>
+</html>
